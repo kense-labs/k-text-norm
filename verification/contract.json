@@ -1,0 +1,8 @@
+{
+  "scope": "Unicode 16 NFC 正规化，含组合类排序、Hangul 和组合排除规则。非法 UTF-8 返回位置且不写入。",
+  "domain": "四个拉丁基字母与四种音标的笛卡尔积，检查音标合成及幂等。",
+  "mutant": [
+    "    return data::pair(a * 2097152 + b);",
+    "    return 0;"
+  ]
+}
