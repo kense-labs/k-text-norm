@@ -4,8 +4,8 @@ import std;
 import .internal.data;
 
 struct Decoder { seen: i64 = 0, start: i64 = 0, left: i64 = 0, low: u8 = 128, high: u8 = 191, failed: bool = false }
-fn offset(d: Decoder&) -> i64 { return if d.failed || d.left > 0 { d.start } else { d.seen }; }
-fn feed(d: Decoder&, s: const u8[:]) -> bool {
+inline fn offset(d: Decoder&) -> i64 { return if d.failed || d.left > 0 { d.start } else { d.seen }; }
+inline fn feed(d: Decoder&, s: const u8[:]) -> bool {
     if d.failed { return false; }
     for c in s {
         if d.left == 0 {
@@ -23,10 +23,10 @@ fn feed(d: Decoder&, s: const u8[:]) -> bool {
     }
     return true;
 }
-fn finish(d: Decoder&) -> bool { if d.left != 0 { d.failed = true; } return !d.failed; }
-fn valid(s: const u8[:]) -> bool { var d = Decoder { .. }; return feed(d, s) && finish(d); }
+inline fn finish(d: Decoder&) -> bool { if d.left != 0 { d.failed = true; } return !d.failed; }
+inline fn valid(s: const u8[:]) -> bool { var d = Decoder { .. }; return feed(d, s) && finish(d); }
 
-fn invalid_offset(s: const u8[:]) -> i64 {
+inline fn invalid_offset(s: const u8[:]) -> i64 {
     var d = Decoder { .. }; if feed(d, s) && finish(d) { return -1; } return offset(d);
 }
 
@@ -34,21 +34,24 @@ recursive fn expand(cp: i64, x: i64[>..]&) {
     let n = cp - 44032;
     if n >= 0 && n < 11172 { x.push(4352 + n / 588); x.push(4449 + (n / 28) % 21); if n % 28 > 0 { x.push(4519 + n % 28); } return; }
     let d = data::decomp(cp); if d == 0 { x.push(cp); return; }
-    expand(d / 2097152, x); if d % 2097152 != 0 { expand(d % 2097152, x); }
+    expand(d >> 21, x); if (d & 2097151) != 0 { expand(d & 2097151, x); }
 }
-fn compose(a: i64, b: i64) -> i64 {
+inline fn compose(a: i64, b: i64) -> i64 {
     if a >= 4352 && a < 4371 && b >= 4449 && b < 4470 { return 44032 + ((a - 4352) * 21 + b - 4449) * 28; }
     if a >= 44032 && a < 55204 && (a - 44032) % 28 == 0 && b >= 4520 && b < 4547 { return a + b - 4519; }
     return data::pair(a * 2097152 + b);
 }
-fn normalize_nfc(s: const u8[:], out: u8[>..]&) -> i64 {
+inline fn normalize_nfc(s: const u8[:], out: u8[>..]&) -> i64 {
     let bad = invalid_offset(s); if bad >= 0 { return bad; }
     var x: i64[>..] = []; each_utf8(s) { cp => expand(cp, x); }
     for i in x.len { let c = data::ccc(x[i]); if c == 0 { continue; } var j = i;
-        while j > 0 && data::ccc(x[j - 1]) > c { let t = x[j]; x[j] = x[j - 1]; x[j - 1] = t; j -= 1; } }
+        while j > 0 && j < x.len && data::ccc(x[j - 1]) > c { let t = x[j]; x[j] = x[j - 1]; x[j - 1] = t; j -= 1; } }
     var n = 0; var start = -1; var last = 0;
     for i in x.len { let cp = x[i]; let cl = data::ccc(cp);
-        if start >= 0 && (last == 0 || last < cl) { let z = compose(x[start], cp); if z != 0 { x[start] = z; continue; } }
-        if cl == 0 { start = n; } last = cl; x[n] = cp; n += 1; }
-    for i in n { push_utf8(out, x[i]); } return -1;
+        let st = start;
+        if st >= 0 && st < x.len && (last == 0 || last < cl) { let z = compose(x[st], cp); if z != 0 { x[st] = z; continue; } }
+        if cl == 0 { start = n; } last = cl;
+        let nn = n; if nn >= 0 && nn < x.len { x[nn] = cp; } n += 1; }
+    let lim = if n < x.len { n } else { x.len };
+    for i in lim { push_utf8(out, x[i]); } return -1;
 }
